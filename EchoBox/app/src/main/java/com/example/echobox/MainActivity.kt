@@ -50,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import android.widget.Toast
+import com.example.echobox.BuildConfig
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,6 +93,16 @@ class MainViewModel(
     private val imageStorageManager =
         ImageStorageManager(context)
 
+    val agentTools = CapsuleAgentTools(
+        dao = dao,
+        imageStorageManager = imageStorageManager,
+        onDataChanged = { loadMessages() }
+    )
+
+    val agentClient = CapsuleAgentClient(
+        apiKey = BuildConfig.GEMINI_API_KEY,
+        tools = agentTools
+    )
     private val _messages =
         MutableStateFlow<List<MessagesEntity>>(emptyList())
 
@@ -210,6 +221,7 @@ fun MainScreen(viewModel: MainViewModel) {
     var messageToEdit by remember { mutableStateOf<MessagesEntity?>(null) }
     var selectedFilterCategory by remember { mutableStateOf(MessageCategory.ALL) }
     var filterExpanded by remember { mutableStateOf(false) }
+    var showAgentDialog by remember { mutableStateOf(false) }
 
     // Real-time ticker state to force recomposition every second so UI updates instantly when time is reached
     var currentTime by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -295,6 +307,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+
                 OutlinedButton(
                     onClick = {
                         val intent = Intent(context, CapsuleListActivity::class.java)
@@ -325,6 +338,12 @@ fun MainScreen(viewModel: MainViewModel) {
                         Icon(imageVector = Icons.Default.LockOpen, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Unlocked")
+                }
+
+                OutlinedButton(
+                    onClick = { showAgentDialog = true }
+                ) {
+                    Text("AI Agent")
                 }
             }
 
@@ -407,6 +426,12 @@ fun MainScreen(viewModel: MainViewModel) {
                     showAddDialog = false
                     messageToEdit = null
                 }
+            )
+        }
+        if (showAgentDialog) {
+            AgentAssistantDialog(
+                agentClient = viewModel.agentClient,
+                onDismiss = { showAgentDialog = false }
             )
         }
     }
@@ -688,6 +713,68 @@ fun AddMessageDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel")
+            }
+        }
+    )
+}
+@Composable
+fun AgentAssistantDialog(
+    agentClient: CapsuleAgentClient,
+    onDismiss: () -> Unit
+) {
+    var prompt by remember { mutableStateOf("") }
+    var reply by remember { mutableStateOf("Ask me to create, list, unlock, or delete a time capsule.") }
+    var isLoading by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("EchoBox AI Agent") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = reply,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    label = { Text("Tell the agent what to do...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isLoading,
+                    minLines = 2
+                )
+
+                if (isLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isLoading && prompt.isNotBlank(),
+                onClick = {
+                    val textToSend = prompt.trim()
+                    prompt = ""
+                    isLoading = true
+                    coroutineScope.launch {
+                        try {
+                            reply = agentClient.sendPrompt(textToSend)
+                        } catch (e: Exception) {
+                            reply = "Error: ${e.message ?: "Network request failed"}"
+                        } finally {
+                            isLoading = false
+                        }
+                    }
+                }
+            ) {
+                Text("Run")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
             }
         }
     )
