@@ -15,7 +15,7 @@ import java.util.TimeZone
 class CapsuleAgentClient(
     private val apiKey: String,
     private val tools: CapsuleAgentTools,
-    private val model: String = "gemini-3.8-flash",
+    private val model: String = "gemini-3.5-flash-lite",
     private val fallbackModels: List<String> = emptyList()
 ) {
     private fun endpointFor(modelName: String): String =
@@ -36,6 +36,7 @@ class CapsuleAgentClient(
             - Valid categories are: ${MessageCategory.categories.joinToString(", ")}.
             - Never claim a locked capsule is unlocked unless unlock_ready_capsule succeeds.
             - After calling a tool, give a clear, concise summary to the user.
+            - Respond in plain text without markdown formatting like ** or ```.
         """.trimIndent()
 
         val contents = JSONArray().put(
@@ -125,11 +126,21 @@ class CapsuleAgentClient(
                         .put("parts", functionResponseParts)
                 )
             } else {
-                return@withContext textBuilder.toString().ifBlank { "Done." }
+                return@withContext formatForUser(textBuilder.toString())
             }
         }
 
         "Completed tool actions, but reached the maximum reasoning steps."
+    }
+
+    private fun formatForUser(rawText: String): String {
+        val cleaned = rawText
+            .replace("**", "")
+            .replace("__", "")
+            .replace("`", "")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+        return cleaned.ifBlank { "Done." }
     }
 
     private suspend fun requestWithRetryAndFallback(body: String): JSONObject {
