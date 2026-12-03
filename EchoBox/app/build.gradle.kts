@@ -38,7 +38,11 @@ android {
             }
         }
     }
-
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
     // CHANGE THIS TO VERSION_17:
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -79,4 +83,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     //implementation("org.jetbrains.kotlin:kotlinx-coroutines-android:1.6.4")
     implementation("io.coil-kt:coil-compose:2.6.0")
+    testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("org.mockito.kotlin:mockito-kotlin:5.4.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }

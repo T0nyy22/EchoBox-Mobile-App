@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
-import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
@@ -100,7 +100,8 @@ class MainActivity : ComponentActivity() {
 // ViewModel handling database communication and state management
 class MainViewModel(
     private val dao: MessagesDao,
-    context: Context
+    context: Context,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
 
     private val imageStorageManager =
@@ -141,7 +142,7 @@ class MainViewModel(
     ) {
         viewModelScope.launch {
 
-            val permanentImagePath = withContext(Dispatchers.IO) {
+            val permanentImagePath = withContext(ioDispatcher) {
                 imageUri?.let {
                     imageStorageManager.saveImage(it)
                 }
@@ -180,7 +181,7 @@ class MainViewModel(
         viewModelScope.launch {
 
             // Save a new image only if the user selected one
-            val newImagePath = withContext(Dispatchers.IO) {
+            val newImagePath = withContext(ioDispatcher) {
                 imageUri?.let {
                     imageStorageManager.saveImage(it)
                 }
@@ -210,7 +211,7 @@ class MainViewModel(
 
             // Delete the old image only if a new one replaced it
             if (newImagePath != null && oldMessage.image != null) {
-                withContext(Dispatchers.IO) {
+                withContext(ioDispatcher) {
                     imageStorageManager.deleteImage(oldMessage.image)
                 }
             }
@@ -233,7 +234,7 @@ class MainViewModel(
 
             dao.deleteMessage(messageEntity)
             notificationHelper.cancelNotification(messageEntity.id)
-            withContext(Dispatchers.IO) {
+            withContext(ioDispatcher) {
                 imageStorageManager.deleteImage(messageEntity.image)
             }
 
