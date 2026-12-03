@@ -10,7 +10,7 @@ import androidx.room.Update
 interface MessagesDao {
 
     @Insert
-    suspend fun insertMessage(message: MessagesEntity)
+    suspend fun insertMessage(message: MessagesEntity) : Long
 
     @Query("SELECT * FROM messages ORDER BY createdAt ASC")
     suspend fun getAllMessages() : List<MessagesEntity>
