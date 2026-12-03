@@ -51,11 +51,24 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import android.widget.Toast
 import com.example.echobox.BuildConfig
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    1001
+                )
+            }
+        }
         // Initialize Room Database instance using your custom database class
         val database = MessagesDatabase.getInstance(applicationContext)
         val dao = database.messagesDao()
@@ -92,7 +105,7 @@ class MainViewModel(
 
     private val imageStorageManager =
         ImageStorageManager(context)
-
+    private val notificationHelper = CapsuleNotificationHelper(context)
     val agentTools = CapsuleAgentTools(
         dao = dao,
         imageStorageManager = imageStorageManager,
@@ -143,7 +156,15 @@ class MainViewModel(
                 isUnlocked = targetedDate <= System.currentTimeMillis()
             )
 
-            dao.insertMessage(newMessage)
+            val insertedId = dao.insertMessage(newMessage)
+
+            if (targetedDate > System.currentTimeMillis()) {
+                notificationHelper.scheduleNotification(
+                    messageId = insertedId.toInt(),
+                    title = title,
+                    targetDate = targetedDate
+                )
+            }
 
             loadMessages()
         }
@@ -176,8 +197,16 @@ class MainViewModel(
                 image = finalImagePath,
                 isUnlocked = targetedDate <= System.currentTimeMillis()
             )
-
             dao.updateMessage(updatedMessage)
+            notificationHelper.cancelNotification(oldMessage.id)
+
+            if (targetedDate > System.currentTimeMillis()) {
+                notificationHelper.scheduleNotification(
+                    messageId = oldMessage.id,
+                    title = title,
+                    targetDate = targetedDate
+                )
+            }
 
             // Delete the old image only if a new one replaced it
             if (newImagePath != null && oldMessage.image != null) {
@@ -203,7 +232,7 @@ class MainViewModel(
         viewModelScope.launch {
 
             dao.deleteMessage(messageEntity)
-
+            notificationHelper.cancelNotification(messageEntity.id)
             withContext(Dispatchers.IO) {
                 imageStorageManager.deleteImage(messageEntity.image)
             }
