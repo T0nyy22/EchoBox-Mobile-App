@@ -7,9 +7,10 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [MessagesEntity::class], version = 2)
+@Database(entities = [MessagesEntity::class, UserEntity::class], version = 3)
 abstract class MessagesDatabase : RoomDatabase() {
     abstract fun messagesDao(): MessagesDao
+    abstract fun userDao(): UserDao
 
     companion object {
         @Volatile
@@ -29,7 +30,10 @@ abstract class MessagesDatabase : RoomDatabase() {
                         context.applicationContext,
                         MessagesDatabase::class.java,
                         name="message_db"
-                    ).addMigrations(MIGRATION_1_2).build()
+                    )
+                        .addMigrations(MIGRATION_1_2)
+                        .fallbackToDestructiveMigration()
+                        .build()
                 }
             }
             return INSTANCE!!

@@ -12,5 +12,9 @@ data class MessagesEntity(
     val targetedDate: Long,
     val image: String? = null,
     val isUnlocked: Boolean = false,
-    val category: String = MessageCategory.PERSONAL
+    val category: String = MessageCategory.PERSONAL,
+    val senderUsername: String = "",
+    val recipientUsername: String = "",
+    val giftName: String? = null,
+    val giftCode: String? = null
 )
