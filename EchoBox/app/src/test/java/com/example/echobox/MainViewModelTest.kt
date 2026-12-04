@@ -34,7 +34,7 @@ class MainViewModelTest {
 
     private lateinit var dao: MessagesDao
     private lateinit var viewModel: MainViewModel
-    private lateinit var context: Context
+    private lateinit var appContext: Context
 
     private val testDispatcher = StandardTestDispatcher()
 
@@ -43,7 +43,7 @@ class MainViewModelTest {
         Dispatchers.setMain(testDispatcher)
 
         dao = mock()
-        context = ApplicationProvider.getApplicationContext()
+        appContext = ApplicationProvider.getApplicationContext()
 
         runBlocking {
             whenever(dao.getAllMessages()).thenReturn(emptyList())
@@ -51,7 +51,7 @@ class MainViewModelTest {
 
         viewModel = MainViewModel(
             dao = dao,
-            context = context,
+            context = appContext,
             ioDispatcher = testDispatcher
         )
     }

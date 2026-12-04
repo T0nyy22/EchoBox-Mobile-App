@@ -34,7 +34,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,6 +57,15 @@ import android.os.Build
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val sessionManager = SessionManager(this)
+        val currentUsername = sessionManager.getLoggedInUser()
+        if (currentUsername == null) {
+            startActivity(Intent(this, AuthActivity::class.java))
+            finish()
+            return
+        }
+
         if (Build.VERSION.SDK_INT >= 33) {
             if (
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -69,43 +77,48 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        // Initialize Room Database instance using your custom database class
         val database = MessagesDatabase.getInstance(applicationContext)
         val dao = database.messagesDao()
+        val userDao = database.userDao()
 
         setContent {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
             ) {
-                // Initialize ViewModel with the DAO factory
                 val viewModel: MainViewModel = viewModel(
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return MainViewModel(
-                                dao,
-                                applicationContext
+                                dao = dao,
+                                userDao = userDao,
+                                currentUsername = currentUsername,
+                                context = applicationContext
                             ) as T
                         }
                     }
                 )
 
-                MainScreen(viewModel = viewModel)
+                MainScreen(
+                    viewModel = viewModel,
+                    sessionManager = sessionManager,
+                    currentUsername = currentUsername
+                )
             }
         }
     }
 }
 
-// ViewModel handling database communication and state management
 class MainViewModel(
     private val dao: MessagesDao,
     context: Context,
+    val userDao: UserDao? = null,
+    val currentUsername: String = "",
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
 
-    private val imageStorageManager =
-        ImageStorageManager(context)
+    private val imageStorageManager = ImageStorageManager(context)
     private val notificationHelper = CapsuleNotificationHelper(context)
     val agentTools = CapsuleAgentTools(
         dao = dao,
@@ -117,19 +130,35 @@ class MainViewModel(
         apiKey = BuildConfig.GEMINI_API_KEY,
         tools = agentTools
     )
-    private val _messages =
-        MutableStateFlow<List<MessagesEntity>>(emptyList())
 
-    val messages: StateFlow<List<MessagesEntity>> =
-        _messages.asStateFlow()
+    private val _messages = MutableStateFlow<List<MessagesEntity>>(emptyList())
+    val messages: StateFlow<List<MessagesEntity>> = _messages.asStateFlow()
+
+    var isSentTab by mutableStateOf(false)
+        private set
 
     init {
         loadMessages()
     }
 
-    fun loadMessages() {
+    fun loadMessages(isSent: Boolean = isSentTab) {
+        isSentTab = isSent
         viewModelScope.launch {
-            _messages.value = dao.getAllMessages()
+            val fetched = if (currentUsername.isEmpty()) {
+                dao.getAllMessages()
+            } else if (isSentTab) {
+                dao.getSentMessages(currentUsername) ?: emptyList()
+            } else {
+                val received = dao.getReceivedMessages(currentUsername) ?: emptyList()
+                if (received.isEmpty()) {
+                    dao.getAllMessages().filter {
+                        it.recipientUsername == currentUsername || it.recipientUsername.isEmpty()
+                    }
+                } else {
+                    received
+                }
+            }
+            _messages.value = fetched
         }
     }
 
@@ -138,7 +167,8 @@ class MainViewModel(
         messageText: String,
         category: String,
         targetedDate: Long,
-        imageUri: String?
+        imageUri: String?,
+        recipientUsername: String = currentUsername
     ) {
         viewModelScope.launch {
 
@@ -154,7 +184,9 @@ class MainViewModel(
                 category = category,
                 targetedDate = targetedDate,
                 image = permanentImagePath,
-                isUnlocked = targetedDate <= System.currentTimeMillis()
+                isUnlocked = targetedDate <= System.currentTimeMillis(),
+                senderUsername = currentUsername,
+                recipientUsername = recipientUsername
             )
 
             val insertedId = dao.insertMessage(newMessage)
@@ -170,24 +202,24 @@ class MainViewModel(
             loadMessages()
         }
     }
+
     fun updateMessage(
         oldMessage: MessagesEntity,
         title: String,
         messageText: String,
         category: String,
         targetedDate: Long,
-        imageUri: String?
+        imageUri: String?,
+        recipientUsername: String = oldMessage.recipientUsername
     ) {
         viewModelScope.launch {
 
-            // Save a new image only if the user selected one
             val newImagePath = withContext(ioDispatcher) {
                 imageUri?.let {
                     imageStorageManager.saveImage(it)
                 }
             }
 
-            // Keep the old image if no new image was selected
             val finalImagePath = newImagePath ?: oldMessage.image
 
             val updatedMessage = oldMessage.copy(
@@ -196,7 +228,8 @@ class MainViewModel(
                 category = category,
                 targetedDate = targetedDate,
                 image = finalImagePath,
-                isUnlocked = targetedDate <= System.currentTimeMillis()
+                isUnlocked = targetedDate <= System.currentTimeMillis(),
+                recipientUsername = recipientUsername
             )
             dao.updateMessage(updatedMessage)
             notificationHelper.cancelNotification(oldMessage.id)
@@ -209,7 +242,6 @@ class MainViewModel(
                 )
             }
 
-            // Delete the old image only if a new one replaced it
             if (newImagePath != null && oldMessage.image != null) {
                 withContext(ioDispatcher) {
                     imageStorageManager.deleteImage(oldMessage.image)
@@ -219,6 +251,7 @@ class MainViewModel(
             loadMessages()
         }
     }
+
     fun unlockMessage(messageEntity: MessagesEntity) {
         if (messageEntity.targetedDate <= System.currentTimeMillis() && !messageEntity.isUnlocked) {
             viewModelScope.launch {
@@ -231,13 +264,11 @@ class MainViewModel(
 
     fun deleteMessage(messageEntity: MessagesEntity) {
         viewModelScope.launch {
-
             dao.deleteMessage(messageEntity)
             notificationHelper.cancelNotification(messageEntity.id)
             withContext(ioDispatcher) {
                 imageStorageManager.deleteImage(messageEntity.image)
             }
-
             loadMessages()
         }
     }
@@ -245,7 +276,11 @@ class MainViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(viewModel: MainViewModel) {
+fun MainScreen(
+    viewModel: MainViewModel,
+    sessionManager: SessionManager,
+    currentUsername: String
+) {
     val messages by viewModel.messages.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var messageToEdit by remember { mutableStateOf<MessagesEntity?>(null) }
@@ -253,11 +288,10 @@ fun MainScreen(viewModel: MainViewModel) {
     var filterExpanded by remember { mutableStateOf(false) }
     var showAgentDialog by remember { mutableStateOf(false) }
 
-    // Real-time ticker state to force recomposition every second so UI updates instantly when time is reached
     var currentTime by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1000L) // Check every second
+            delay(1000L)
             currentTime = System.currentTimeMillis()
         }
     }
@@ -274,7 +308,30 @@ fun MainScreen(viewModel: MainViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("EchoBox - Future Messages") },
+                title = {
+                    Column {
+                        Text("EchoBox", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "User: $currentUsername",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                },
+                actions = {
+                    TextButton(
+                        onClick = {
+                            sessionManager.logout()
+                            val intent = Intent(context, AuthActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            }
+                            context.startActivity(intent)
+                            (context as? android.app.Activity)?.finish()
+                        }
+                    ) {
+                        Text("Logout", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -292,6 +349,22 @@ fun MainScreen(viewModel: MainViewModel) {
                 .padding(innerPadding)
                 .fillMaxSize()
         ) {
+            // Inbox / Sent Tab Row
+            TabRow(selectedTabIndex = if (viewModel.isSentTab) 1 else 0) {
+                Tab(
+                    selected = !viewModel.isSentTab,
+                    onClick = { viewModel.loadMessages(isSent = false) }
+                ) {
+                    Text("Inbox", modifier = Modifier.padding(12.dp))
+                }
+                Tab(
+                    selected = viewModel.isSentTab,
+                    onClick = { viewModel.loadMessages(isSent = true) }
+                ) {
+                    Text("Sent", modifier = Modifier.padding(12.dp))
+                }
+            }
+
             // Category Filter Dropdown Bar
             Row(
                 modifier = Modifier
@@ -330,14 +403,14 @@ fun MainScreen(viewModel: MainViewModel) {
                     }
                 }
             }
-                // Explicit intents
+
+            // Explicit intents
             Row(
                 modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-
                 OutlinedButton(
                     onClick = {
                         val intent = Intent(context, CapsuleListActivity::class.java)
@@ -347,7 +420,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         )
                         context.startActivity(intent)
                     },
-                        modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(imageVector = Icons.Default.Lock, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -363,11 +436,11 @@ fun MainScreen(viewModel: MainViewModel) {
                         )
                         context.startActivity(intent)
                     },
-                        modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f)
                 ) {
-                        Icon(imageVector = Icons.Default.LockOpen, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Unlocked")
+                    Icon(imageVector = Icons.Default.LockOpen, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Unlocked")
                 }
 
                 OutlinedButton(
@@ -376,7 +449,6 @@ fun MainScreen(viewModel: MainViewModel) {
                     Text("AI Agent")
                 }
             }
-
 
             Box(
                 modifier = Modifier
@@ -428,12 +500,13 @@ fun MainScreen(viewModel: MainViewModel) {
         if (showAddDialog) {
             AddMessageDialog(
                 messageToEdit = messageToEdit,
+                userDao = viewModel.userDao,
+                currentUsername = currentUsername,
                 onDismiss = {
                     showAddDialog = false
                     messageToEdit = null
                 },
-                onSave = { title, content, category, targetDate, imageUri ->
-
+                onSave = { title, content, category, targetDate, imageUri, recipientUsername ->
                     if (messageToEdit != null) {
                         viewModel.updateMessage(
                             messageToEdit!!,
@@ -441,7 +514,8 @@ fun MainScreen(viewModel: MainViewModel) {
                             content,
                             category,
                             targetDate,
-                            imageUri
+                            imageUri,
+                            recipientUsername
                         )
                     } else {
                         viewModel.addMessage(
@@ -449,7 +523,8 @@ fun MainScreen(viewModel: MainViewModel) {
                             content,
                             category,
                             targetDate,
-                            imageUri
+                            imageUri,
+                            recipientUsername
                         )
                     }
 
@@ -502,9 +577,16 @@ fun MessageCard(message: MessagesEntity, currentTime: Long, onUnlock: () -> Unit
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = "Target Date: $targetDateStr", style = MaterialTheme.typography.bodySmall)
+            if (message.senderUsername.isNotEmpty() || message.recipientUsername.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "From: ${message.senderUsername.ifEmpty { "Self" }}  →  To: ${message.recipientUsername.ifEmpty { "Self" }}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Show status only for locked messages
             if (!message.isUnlocked) {
                 Text(
                     text = if (isTimeReached) {
@@ -527,7 +609,6 @@ fun MessageCard(message: MessagesEntity, currentTime: Long, onUnlock: () -> Unit
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Show "Open Capsule" button ONLY when time is reached and it hasn't been opened yet
                 if (isTimeReached && !message.isUnlocked) {
                     Button(onClick = onUnlock) {
                         Text("Open Capsule")
@@ -550,8 +631,10 @@ fun MessageCard(message: MessagesEntity, currentTime: Long, onUnlock: () -> Unit
 @Composable
 fun AddMessageDialog(
     messageToEdit: MessagesEntity?,
+    userDao: UserDao?,
+    currentUsername: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Long, String?) -> Unit
+    onSave: (String, String, String, Long, String?, String) -> Unit
 ) {
     var title by remember(messageToEdit) {
         mutableStateOf(messageToEdit?.title ?: "")
@@ -560,6 +643,13 @@ fun AddMessageDialog(
     var content by remember(messageToEdit) {
         mutableStateOf(messageToEdit?.message ?: "")
     }
+
+    var recipientUsernameInput by remember(messageToEdit) {
+        mutableStateOf(messageToEdit?.recipientUsername ?: "")
+    }
+
+    var recipientError by remember { mutableStateOf("") }
+    var isCheckingUser by remember { mutableStateOf(false) }
 
     var selectedImageUri by remember(messageToEdit) {
         mutableStateOf<Uri?>(null)
@@ -572,7 +662,8 @@ fun AddMessageDialog(
         mutableStateOf(false)
     }
 
-    // Implicit Intent launcher for the Android Photo Picker
+    val coroutineScope = rememberCoroutineScope()
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
@@ -581,7 +672,6 @@ fun AddMessageDialog(
         }
     }
 
-    // Calendar instance to hold the selected target date and time
     val calendar = remember(messageToEdit) {
         Calendar.getInstance().apply {
             if (messageToEdit != null) {
@@ -597,7 +687,6 @@ fun AddMessageDialog(
     }
 
     val context = LocalContext.current
-    // 12-hour format with AM/PM
     val dateFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.getDefault())
 
     AlertDialog(
@@ -621,9 +710,29 @@ fun AddMessageDialog(
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3
                 )
+
+                OutlinedTextField(
+                    value = recipientUsernameInput,
+                    onValueChange = {
+                        recipientUsernameInput = it
+                        recipientError = ""
+                    },
+                    label = { Text("Recipient Username (leave empty for self)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    isError = recipientError.isNotEmpty()
+                )
+
+                if (recipientError.isNotEmpty()) {
+                    Text(
+                        text = recipientError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
                 // Category Selection
                 Box(modifier = Modifier.fillMaxWidth()) {
-
                     OutlinedButton(
                         onClick = { expanded = true },
                         modifier = Modifier.fillMaxWidth()
@@ -642,7 +751,6 @@ fun AddMessageDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         MessageCategory.categories.forEach { category ->
-
                             DropdownMenuItem(
                                 text = { Text(category) },
                                 onClick = {
@@ -653,7 +761,7 @@ fun AddMessageDialog(
                         }
                     }
                 }
-                // Button to trigger the implicit intent
+
                 Button(
                     onClick = {
                         photoPickerLauncher.launch(
@@ -667,7 +775,6 @@ fun AddMessageDialog(
                     Text(if (selectedImageUri == null) "Attach Image" else "Image Selected ✓")
                 }
 
-                //Show a small preview if an image was selected
                 if (selectedImageUri != null) {
                     AsyncImage(
                         model = selectedImageUri,
@@ -680,7 +787,6 @@ fun AddMessageDialog(
                     )
                 }
 
-                // Date & Time Picker Trigger Field
                 OutlinedTextField(
                     value = dateFormat.format(Date(targetMillis)),
                     onValueChange = {},
@@ -705,7 +811,7 @@ fun AddMessageDialog(
                                         },
                                         calendar.get(Calendar.HOUR_OF_DAY),
                                         calendar.get(Calendar.MINUTE),
-                                        false // 12-hour AM/PM clock
+                                        false
                                     ).show()
                                 },
                                 calendar.get(Calendar.YEAR),
@@ -725,19 +831,60 @@ fun AddMessageDialog(
         },
         confirmButton = {
             Button(
+                enabled = !isCheckingUser,
                 onClick = {
                     if (title.isNotBlank() && content.isNotBlank()) {
-                        onSave(
-                            title,
-                            content,
-                            selectedCategory,
-                            targetMillis,
-                            selectedImageUri?.toString()
-                        )
+                        val trimmedRecipient = recipientUsernameInput.trim()
+                        if (trimmedRecipient.isEmpty() || trimmedRecipient == currentUsername) {
+                            onSave(
+                                title,
+                                content,
+                                selectedCategory,
+                                targetMillis,
+                                selectedImageUri?.toString(),
+                                currentUsername
+                            )
+                        } else if (userDao != null) {
+                            isCheckingUser = true
+                            recipientError = ""
+                            coroutineScope.launch {
+                                val user = userDao.getUserByUsername(trimmedRecipient)
+                                isCheckingUser = false
+                                if (user == null) {
+                                    recipientError = "User not found"
+                                } else {
+                                    onSave(
+                                        title,
+                                        content,
+                                        selectedCategory,
+                                        targetMillis,
+                                        selectedImageUri?.toString(),
+                                        trimmedRecipient
+                                    )
+                                }
+                            }
+                        } else {
+                            onSave(
+                                title,
+                                content,
+                                selectedCategory,
+                                targetMillis,
+                                selectedImageUri?.toString(),
+                                trimmedRecipient
+                            )
+                        }
                     }
                 }
             ) {
-                Text(if (messageToEdit == null) "Seal Capsule" else "Save Changes")
+                if (isCheckingUser) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text(if (messageToEdit == null) "Seal Capsule" else "Save Changes")
+                }
             }
         },
         dismissButton = {
@@ -747,6 +894,7 @@ fun AddMessageDialog(
         }
     )
 }
+
 @Composable
 fun AgentAssistantDialog(
     agentClient: CapsuleAgentClient,

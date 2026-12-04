@@ -38,6 +38,14 @@ class CapsuleListActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val sessionManager = SessionManager(this)
+        val currentUsername = sessionManager.getLoggedInUser()
+        if (currentUsername == null) {
+            startActivity(Intent(this, AuthActivity::class.java))
+            finish()
+            return
+        }
+
         val isLockedMode = intent.getStringExtra(EXTRA_MODE) != MODE_UNLOCKED
 
         val database = MessagesDatabase.getInstance(applicationContext)
@@ -53,8 +61,9 @@ class CapsuleListActivity : ComponentActivity() {
                         @Suppress("UNCHECKED_CAST")
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return CapsuleListViewModel(
-                                dao,
-                                isLockedMode
+                                dao = dao,
+                                isLockedMode = isLockedMode,
+                                currentUsername = currentUsername
                             ) as T
                         }
                     }
@@ -72,27 +81,41 @@ class CapsuleListActivity : ComponentActivity() {
 
 class CapsuleListViewModel(
     private val dao: MessagesDao,
-    private val isLockedMode: Boolean
+    private val isLockedMode: Boolean,
+    private val currentUsername: String
 ) : ViewModel() {
 
-    private val _messages =
-        MutableStateFlow<List<MessagesEntity>>(emptyList())
+    private val _messages = MutableStateFlow<List<MessagesEntity>>(emptyList())
+    val messages: StateFlow<List<MessagesEntity>> = _messages.asStateFlow()
 
-    val messages: StateFlow<List<MessagesEntity>> =
-        _messages.asStateFlow()
+    var isSentMode by mutableStateOf(false)
+        private set
 
     init {
         loadMessages()
     }
 
-    fun loadMessages() {
+    fun loadMessages(isSent: Boolean = isSentMode) {
+        isSentMode = isSent
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            val userMessages = if (isSentMode) {
+                dao.getSentMessages(currentUsername)
+            } else {
+                val received = dao.getReceivedMessages(currentUsername)
+                if (received.isEmpty()) {
+                    dao.getAllMessages().filter {
+                        it.recipientUsername == currentUsername || it.recipientUsername.isEmpty()
+                    }
+                } else {
+                    received
+                }
+            }
 
             _messages.value = if (isLockedMode) {
-                dao.getLockedMessages(now)
+                userMessages.filter { it.targetedDate > now }
             } else {
-                dao.getUnlockedMessages(now)
+                userMessages.filter { it.targetedDate <= now }
             }
         }
     }
@@ -126,50 +149,71 @@ fun CapsuleListScreen(
             )
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()
         ) {
-            if (messages.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (isLockedMode) {
-                            "No locked capsules."
-                        } else {
-                            "No unlocked capsules yet."
-                        },
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp)
+            TabRow(selectedTabIndex = if (viewModel.isSentMode) 1 else 0) {
+                Tab(
+                    selected = !viewModel.isSentMode,
+                    onClick = { viewModel.loadMessages(isSent = false) }
                 ) {
-                    items(messages) { message ->
-                        if (isLockedMode) {
-                            LockedCapsuleCard(message = message)
-                        } else {
-                            UnlockedCapsuleCard(
-                                message = message,
-                                onClick = {
-                                    if (message.isUnlocked) {
-                                        val intent = Intent(context, MessageDetailsActivity::class.java)
-                                        intent.putExtra("message_id", message.id)
-                                        context.startActivity(intent)
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            "Open this capsule from the main screen first.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                    Text("Inbox", modifier = Modifier.padding(12.dp))
+                }
+                Tab(
+                    selected = viewModel.isSentMode,
+                    onClick = { viewModel.loadMessages(isSent = true) }
+                ) {
+                    Text("Sent", modifier = Modifier.padding(12.dp))
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+            ) {
+                if (messages.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (isLockedMode) {
+                                "No locked capsules."
+                            } else {
+                                "No unlocked capsules yet."
+                            },
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp)
+                    ) {
+                        items(messages) { message ->
+                            if (isLockedMode) {
+                                LockedCapsuleCard(message = message)
+                            } else {
+                                UnlockedCapsuleCard(
+                                    message = message,
+                                    onClick = {
+                                        if (message.isUnlocked) {
+                                            val intent = Intent(context, MessageDetailsActivity::class.java)
+                                            intent.putExtra("message_id", message.id)
+                                            context.startActivity(intent)
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "Open this capsule from the main screen first.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -191,7 +235,17 @@ fun LockedCapsuleCard(message: MessagesEntity) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = message.title, style = MaterialTheme.typography.titleMedium)
+            Column {
+                Text(text = message.title, style = MaterialTheme.typography.titleMedium)
+                if (message.senderUsername.isNotEmpty() || message.recipientUsername.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "From: ${message.senderUsername.ifEmpty { "Self" }} → To: ${message.recipientUsername.ifEmpty { "Self" }}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
 
             Icon(
                 imageVector = Icons.Default.Lock,
@@ -231,6 +285,14 @@ fun UnlockedCapsuleCard(message: MessagesEntity, onClick: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
+            if (message.senderUsername.isNotEmpty() || message.recipientUsername.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "From: ${message.senderUsername.ifEmpty { "Self" }} → To: ${message.recipientUsername.ifEmpty { "Self" }}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
 
             if (!message.isUnlocked) {
                 Spacer(modifier = Modifier.height(4.dp))
