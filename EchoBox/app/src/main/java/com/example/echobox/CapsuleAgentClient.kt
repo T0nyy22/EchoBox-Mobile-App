@@ -171,11 +171,13 @@ class CapsuleAgentClient(
                     val message = args.optString("message", "")
                     val category = args.optString("category", MessageCategory.PERSONAL)
                     val targetMillis = args.optLong("targetTimestampMillis", System.currentTimeMillis() + 86_400_000L)
+                    val recipientUsername = if (args.has("recipientUsername")) args.optString("recipientUsername") else null
                     tools.createCapsule(
                         title = title,
                         message = message,
                         category = category,
-                        targetTimestampMillis = targetMillis
+                        targetTimestampMillis = targetMillis,
+                        recipientUsername = recipientUsername
                     )
                 }
 
@@ -208,7 +210,7 @@ class CapsuleAgentClient(
         declarations.put(
             JSONObject()
                 .put("name", "create_capsule")
-                .put("description", "Creates a new time capsule with a title, secret message, category, and target unlock timestamp in epoch milliseconds.")
+                .put("description", "Creates a new time capsule with a title, secret message, category, target unlock timestamp in epoch milliseconds, and optional recipient username.")
                 .put(
                     "parameters",
                     JSONObject()
@@ -220,6 +222,7 @@ class CapsuleAgentClient(
                                 .put("message", JSONObject().put("type", "STRING").put("description", "The secret message content"))
                                 .put("category", JSONObject().put("type", "STRING").put("description", "Category name such as Personal, Work, Goals, etc."))
                                 .put("targetTimestampMillis", JSONObject().put("type", "INTEGER").put("description", "Target unlock time in epoch milliseconds"))
+                                .put("recipientUsername", JSONObject().put("type", "STRING").put("description", "Optional username of recipient"))
                         )
                         .put("required", JSONArray().put("title").put("message").put("targetTimestampMillis"))
                 )

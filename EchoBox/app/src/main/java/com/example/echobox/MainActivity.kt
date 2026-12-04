@@ -123,6 +123,7 @@ class MainViewModel(
     val agentTools = CapsuleAgentTools(
         dao = dao,
         imageStorageManager = imageStorageManager,
+        sessionManager = SessionManager(context),
         onDataChanged = { loadMessages() }
     )
 

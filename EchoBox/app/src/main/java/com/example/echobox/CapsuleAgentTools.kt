@@ -11,6 +11,7 @@ import java.util.Locale
 class CapsuleAgentTools(
     private val dao: MessagesDao,
     private val imageStorageManager: ImageStorageManager,
+    private val sessionManager: SessionManager? = null,
     private val onDataChanged: () -> Unit = {}
 ) {
     private val formatter = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.getDefault())
@@ -19,7 +20,8 @@ class CapsuleAgentTools(
         title: String,
         message: String,
         category: String = MessageCategory.PERSONAL,
-        targetTimestampMillis: Long
+        targetTimestampMillis: Long,
+        recipientUsername: String? = null
     ): JSONObject = withContext(Dispatchers.IO) {
         if (title.isBlank() || message.isBlank()) {
             return@withContext JSONObject().put("error", "Title and message cannot be blank.")
@@ -31,6 +33,9 @@ class CapsuleAgentTools(
             MessageCategory.PERSONAL
         }
 
+        val activeUser = sessionManager?.getLoggedInUser() ?: ""
+        val targetRecipient = recipientUsername?.trim()?.ifEmpty { null } ?: activeUser
+
         val now = System.currentTimeMillis()
         val entity = MessagesEntity(
             title = title.trim(),
@@ -38,7 +43,9 @@ class CapsuleAgentTools(
             category = validCategory,
             targetedDate = targetTimestampMillis,
             image = null,
-            isUnlocked = targetTimestampMillis <= now
+            isUnlocked = targetTimestampMillis <= now,
+            senderUsername = activeUser,
+            recipientUsername = targetRecipient
         )
 
         val insertedId = dao.insertMessage(entity)
@@ -51,11 +58,25 @@ class CapsuleAgentTools(
             .put("category", entity.category)
             .put("targetDate", formatter.format(Date(entity.targetedDate)))
             .put("isUnlocked", entity.isUnlocked)
+            .put("senderUsername", entity.senderUsername)
+            .put("recipientUsername", entity.recipientUsername)
     }
 
     suspend fun listCapsules(filter: String = "all"): JSONObject = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val all = dao.getAllMessages()
+        val activeUser = sessionManager?.getLoggedInUser() ?: ""
+
+        val all = dao.getAllMessages().let { list ->
+            if (activeUser.isNotEmpty()) {
+                list.filter {
+                    it.recipientUsername == activeUser ||
+                    it.senderUsername == activeUser ||
+                    (it.recipientUsername.isEmpty() && it.senderUsername.isEmpty())
+                }
+            } else {
+                list
+            }
+        }
 
         val selected = when (filter.lowercase(Locale.ROOT)) {
             "locked" -> all.filter { !it.isUnlocked && it.targetedDate > now }
@@ -74,6 +95,8 @@ class CapsuleAgentTools(
                     .put("targetDate", formatter.format(Date(item.targetedDate)))
                     .put("isUnlocked", item.isUnlocked)
                     .put("isTimeReached", item.targetedDate <= now)
+                    .put("senderUsername", item.senderUsername)
+                    .put("recipientUsername", item.recipientUsername)
             )
         }
 
