@@ -1,4 +1,4 @@
-package com.example.echobox
+package com.example.echobox.data.local
 
 import androidx.room.Dao
 import androidx.room.Delete
@@ -23,6 +23,12 @@ interface MessagesDao {
 
     @Query("SELECT * FROM messages WHERE targetedDate <= :now ORDER BY createdAt ASC")
     suspend fun getUnlockedMessages(now: Long): List<MessagesEntity>
+
+    @Query("SELECT * FROM messages WHERE recipientUsername = :username ORDER BY createdAt ASC")
+    suspend fun getReceivedMessages(username: String): List<MessagesEntity>
+
+    @Query("SELECT * FROM messages WHERE senderUsername = :username ORDER BY createdAt ASC")
+    suspend fun getSentMessages(username: String): List<MessagesEntity>
 
     @Update
     suspend fun updateMessage(message: MessagesEntity)

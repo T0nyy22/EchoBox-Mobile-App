@@ -1,4 +1,4 @@
-package com.example.echobox
+package com.example.echobox.ui.capsules
 
 import android.net.Uri
 import android.os.Bundle
@@ -7,6 +7,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import com.example.echobox.R
+import com.example.echobox.data.local.MessagesDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

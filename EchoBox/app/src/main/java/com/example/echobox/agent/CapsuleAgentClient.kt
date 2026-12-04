@@ -1,5 +1,7 @@
-package com.example.echobox
+package com.example.echobox.agent
 
+import com.example.echobox.BuildConfig
+import com.example.echobox.data.model.MessageCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -47,7 +49,6 @@ class CapsuleAgentClient(
 
         val toolsArray = buildToolDeclarations()
 
-        // Allow up to 5 tool-calling turns before stopping
         repeat(5) {
             val requestBody = JSONObject()
                 .put(
@@ -80,14 +81,12 @@ class CapsuleAgentClient(
 
             val parts = modelContent.optJSONArray("parts") ?: JSONArray()
 
-            // Append the model's turn to conversation history
             contents.put(
                 JSONObject()
                     .put("role", modelContent.optString("role", "model"))
                     .put("parts", parts)
             )
 
-            // Check if the model requested any function calls
             val functionResponseParts = JSONArray()
             val textBuilder = StringBuilder()
 
@@ -108,7 +107,6 @@ class CapsuleAgentClient(
                         .put("name", fnName)
                         .put("response", resultJson)
 
-                    // Preserve call id if returned by the model
                     if (functionCall.has("id")) {
                         fnResponse.put("id", functionCall.optString("id"))
                     }
@@ -171,11 +169,13 @@ class CapsuleAgentClient(
                     val message = args.optString("message", "")
                     val category = args.optString("category", MessageCategory.PERSONAL)
                     val targetMillis = args.optLong("targetTimestampMillis", System.currentTimeMillis() + 86_400_000L)
+                    val recipientUsername = if (args.has("recipientUsername")) args.optString("recipientUsername") else null
                     tools.createCapsule(
                         title = title,
                         message = message,
                         category = category,
-                        targetTimestampMillis = targetMillis
+                        targetTimestampMillis = targetMillis,
+                        recipientUsername = recipientUsername
                     )
                 }
 
@@ -204,11 +204,10 @@ class CapsuleAgentClient(
     private fun buildToolDeclarations(): JSONArray {
         val declarations = JSONArray()
 
-        // 1. create_capsule
         declarations.put(
             JSONObject()
                 .put("name", "create_capsule")
-                .put("description", "Creates a new time capsule with a title, secret message, category, and target unlock timestamp in epoch milliseconds.")
+                .put("description", "Creates a new time capsule with a title, secret message, category, target unlock timestamp in epoch milliseconds, and optional recipient username.")
                 .put(
                     "parameters",
                     JSONObject()
@@ -220,12 +219,12 @@ class CapsuleAgentClient(
                                 .put("message", JSONObject().put("type", "STRING").put("description", "The secret message content"))
                                 .put("category", JSONObject().put("type", "STRING").put("description", "Category name such as Personal, Work, Goals, etc."))
                                 .put("targetTimestampMillis", JSONObject().put("type", "INTEGER").put("description", "Target unlock time in epoch milliseconds"))
+                                .put("recipientUsername", JSONObject().put("type", "STRING").put("description", "Optional username of recipient"))
                         )
                         .put("required", JSONArray().put("title").put("message").put("targetTimestampMillis"))
                 )
         )
 
-        // 2. list_capsules
         declarations.put(
             JSONObject()
                 .put("name", "list_capsules")
@@ -242,7 +241,6 @@ class CapsuleAgentClient(
                 )
         )
 
-        // 3. unlock_ready_capsule
         declarations.put(
             JSONObject()
                 .put("name", "unlock_ready_capsule")
@@ -260,7 +258,6 @@ class CapsuleAgentClient(
                 )
         )
 
-        // 4. delete_capsule
         declarations.put(
             JSONObject()
                 .put("name", "delete_capsule")

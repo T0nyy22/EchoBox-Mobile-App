@@ -1,16 +1,22 @@
-
 package com.example.echobox
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.echobox.data.local.MessagesDao
+import com.example.echobox.data.local.MessagesEntity
+import com.example.echobox.ui.main.MainViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,12 +26,8 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -34,7 +36,7 @@ class MainViewModelTest {
 
     private lateinit var dao: MessagesDao
     private lateinit var viewModel: MainViewModel
-    private lateinit var context: Context
+    private lateinit var appContext: Context
 
     private val testDispatcher = StandardTestDispatcher()
 
@@ -43,7 +45,7 @@ class MainViewModelTest {
         Dispatchers.setMain(testDispatcher)
 
         dao = mock()
-        context = ApplicationProvider.getApplicationContext()
+        appContext = ApplicationProvider.getApplicationContext()
 
         runBlocking {
             whenever(dao.getAllMessages()).thenReturn(emptyList())
@@ -51,10 +53,11 @@ class MainViewModelTest {
 
         viewModel = MainViewModel(
             dao = dao,
-            context = context,
+            context = appContext,
             ioDispatcher = testDispatcher
         )
     }
+
     @After
     fun tearDown() {
         Dispatchers.resetMain()
@@ -87,6 +90,7 @@ class MainViewModelTest {
         assertNull(insertedMessage.image)
         assertTrue(insertedMessage.isUnlocked)
     }
+
     // Test 2: Update Message
     @Test
     fun testUpdateMessage() {
@@ -146,7 +150,7 @@ class MainViewModelTest {
 
     // Test 4: Unlock Message
     @Test
-    fun  testUnlockMessage() {
+    fun testUnlockMessage() {
         runTest {
             val message = MessagesEntity(
                 id = 20,

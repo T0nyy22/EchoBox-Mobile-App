@@ -1,4 +1,4 @@
-package com.example.echobox
+package com.example.echobox.notifications
 
 import android.Manifest
 import android.app.NotificationChannel
@@ -10,20 +10,19 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.example.echobox.R
+import com.example.echobox.ui.capsules.MessageDetailsActivity
 
 object NotificationHelper {
 
     fun showNotification(
-        context: Context,
+        appContext: Context,
         messageId: Int,
         title: String
     ) {
-
-        val channelId =
-            CapsuleNotificationConstants.CHANNEL_ID
+        val channelId = CapsuleNotificationConstants.CHANNEL_ID
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             val channel = NotificationChannel(
                 channelId,
                 "Time Capsule Notifications",
@@ -31,7 +30,7 @@ object NotificationHelper {
             )
 
             val manager =
-                context.getSystemService(
+                appContext.getSystemService(
                     Context.NOTIFICATION_SERVICE
                 ) as NotificationManager
 
@@ -40,7 +39,7 @@ object NotificationHelper {
 
         if (
             Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(
+            appContext.checkSelfPermission(
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -48,24 +47,22 @@ object NotificationHelper {
         }
 
         val openIntent = Intent(
-            context,
+            appContext,
             MessageDetailsActivity::class.java
         ).apply {
             putExtra("message_id", messageId)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
         val pendingIntent = PendingIntent.getActivity(
-            context,
+            appContext,
             messageId,
             openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notification =
-            NotificationCompat.Builder(context, channelId)
+            NotificationCompat.Builder(appContext, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(title)
                 .setContentText(
@@ -83,7 +80,7 @@ object NotificationHelper {
                 .build()
 
         NotificationManagerCompat
-            .from(context)
+            .from(appContext)
             .notify(messageId, notification)
     }
 }
