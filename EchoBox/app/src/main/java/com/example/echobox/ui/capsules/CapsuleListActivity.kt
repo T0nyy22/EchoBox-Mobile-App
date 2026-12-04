@@ -1,4 +1,4 @@
-package com.example.echobox
+package com.example.echobox.ui.capsules
 
 import android.content.Intent
 import android.os.Bundle
@@ -22,6 +22,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.echobox.data.local.MessagesDao
+import com.example.echobox.data.local.MessagesDatabase
+import com.example.echobox.data.local.MessagesEntity
+import com.example.echobox.data.local.SessionManager
+import com.example.echobox.ui.auth.AuthActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

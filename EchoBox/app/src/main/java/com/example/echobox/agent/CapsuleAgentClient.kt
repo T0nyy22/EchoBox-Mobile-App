@@ -1,5 +1,7 @@
-package com.example.echobox
+package com.example.echobox.agent
 
+import com.example.echobox.BuildConfig
+import com.example.echobox.data.model.MessageCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -47,7 +49,6 @@ class CapsuleAgentClient(
 
         val toolsArray = buildToolDeclarations()
 
-        // Allow up to 5 tool-calling turns before stopping
         repeat(5) {
             val requestBody = JSONObject()
                 .put(
@@ -80,14 +81,12 @@ class CapsuleAgentClient(
 
             val parts = modelContent.optJSONArray("parts") ?: JSONArray()
 
-            // Append the model's turn to conversation history
             contents.put(
                 JSONObject()
                     .put("role", modelContent.optString("role", "model"))
                     .put("parts", parts)
             )
 
-            // Check if the model requested any function calls
             val functionResponseParts = JSONArray()
             val textBuilder = StringBuilder()
 
@@ -108,7 +107,6 @@ class CapsuleAgentClient(
                         .put("name", fnName)
                         .put("response", resultJson)
 
-                    // Preserve call id if returned by the model
                     if (functionCall.has("id")) {
                         fnResponse.put("id", functionCall.optString("id"))
                     }
@@ -206,7 +204,6 @@ class CapsuleAgentClient(
     private fun buildToolDeclarations(): JSONArray {
         val declarations = JSONArray()
 
-        // 1. create_capsule
         declarations.put(
             JSONObject()
                 .put("name", "create_capsule")
@@ -228,7 +225,6 @@ class CapsuleAgentClient(
                 )
         )
 
-        // 2. list_capsules
         declarations.put(
             JSONObject()
                 .put("name", "list_capsules")
@@ -245,7 +241,6 @@ class CapsuleAgentClient(
                 )
         )
 
-        // 3. unlock_ready_capsule
         declarations.put(
             JSONObject()
                 .put("name", "unlock_ready_capsule")
@@ -263,7 +258,6 @@ class CapsuleAgentClient(
                 )
         )
 
-        // 4. delete_capsule
         declarations.put(
             JSONObject()
                 .put("name", "delete_capsule")

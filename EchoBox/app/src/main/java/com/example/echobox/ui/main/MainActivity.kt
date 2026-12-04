@@ -1,58 +1,69 @@
-package com.example.echobox
+package com.example.echobox.ui.main
 
+import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import android.content.Intent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.example.echobox.BuildConfig
+import com.example.echobox.agent.CapsuleAgentClient
+import com.example.echobox.agent.CapsuleAgentTools
+import com.example.echobox.data.local.MessagesDao
+import com.example.echobox.data.local.MessagesDatabase
+import com.example.echobox.data.local.MessagesEntity
+import com.example.echobox.data.local.SessionManager
+import com.example.echobox.data.local.UserDao
+import com.example.echobox.data.model.MessageCategory
+import com.example.echobox.notifications.CapsuleNotificationHelper
+import com.example.echobox.ui.auth.AuthActivity
+import com.example.echobox.ui.capsules.CapsuleListActivity
+import com.example.echobox.ui.capsules.MessageDetailsActivity
+import com.example.echobox.ui.theme.EchoBoxTheme
+import com.example.echobox.util.ImageStorageManager
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
-import kotlinx.coroutines.CoroutineDispatcher
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
-import androidx.compose.foundation.clickable
-import kotlinx.coroutines.delay
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
-import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import android.widget.Toast
-import com.example.echobox.BuildConfig
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,29 +93,31 @@ class MainActivity : ComponentActivity() {
         val userDao = database.userDao()
 
         setContent {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
-            ) {
-                val viewModel: MainViewModel = viewModel(
-                    factory = object : ViewModelProvider.Factory {
-                        @Suppress("UNCHECKED_CAST")
-                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                            return MainViewModel(
-                                dao = dao,
-                                userDao = userDao,
-                                currentUsername = currentUsername,
-                                context = applicationContext
-                            ) as T
+            EchoBoxTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    val viewModel: MainViewModel = viewModel(
+                        factory = object : ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                                return MainViewModel(
+                                    dao = dao,
+                                    userDao = userDao,
+                                    currentUsername = currentUsername,
+                                    context = applicationContext
+                                ) as T
+                            }
                         }
-                    }
-                )
+                    )
 
-                MainScreen(
-                    viewModel = viewModel,
-                    sessionManager = sessionManager,
-                    currentUsername = currentUsername
-                )
+                    MainScreen(
+                        viewModel = viewModel,
+                        sessionManager = sessionManager,
+                        currentUsername = currentUsername
+                    )
+                }
             }
         }
     }
@@ -148,9 +161,9 @@ class MainViewModel(
             val fetched = if (currentUsername.isEmpty()) {
                 dao.getAllMessages()
             } else if (isSentTab) {
-                dao.getSentMessages(currentUsername) ?: emptyList()
+                dao.getSentMessages(currentUsername)
             } else {
-                val received = dao.getReceivedMessages(currentUsername) ?: emptyList()
+                val received = dao.getReceivedMessages(currentUsername)
                 if (received.isEmpty()) {
                     dao.getAllMessages().filter {
                         it.recipientUsername == currentUsername || it.recipientUsername.isEmpty()
@@ -350,7 +363,6 @@ fun MainScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
         ) {
-            // Inbox / Sent Tab Row
             TabRow(selectedTabIndex = if (viewModel.isSentTab) 1 else 0) {
                 Tab(
                     selected = !viewModel.isSentTab,
@@ -366,7 +378,6 @@ fun MainScreen(
                 }
             }
 
-            // Category Filter Dropdown Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -405,7 +416,6 @@ fun MainScreen(
                 }
             }
 
-            // Explicit intents
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -732,7 +742,6 @@ fun AddMessageDialog(
                     )
                 }
 
-                // Category Selection
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { expanded = true },

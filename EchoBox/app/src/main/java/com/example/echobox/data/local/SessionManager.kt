@@ -1,4 +1,4 @@
-package com.example.echobox
+package com.example.echobox.data.local
 
 import android.content.Context
 import android.content.SharedPreferences

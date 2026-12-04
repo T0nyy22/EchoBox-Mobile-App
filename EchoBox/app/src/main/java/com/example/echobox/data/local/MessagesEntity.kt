@@ -1,7 +1,8 @@
-package com.example.echobox
+package com.example.echobox.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.example.echobox.data.model.MessageCategory
 
 @Entity(tableName = "messages")
 data class MessagesEntity(

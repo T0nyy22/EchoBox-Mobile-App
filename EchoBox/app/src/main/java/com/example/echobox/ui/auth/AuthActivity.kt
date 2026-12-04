@@ -1,4 +1,4 @@
-package com.example.echobox
+package com.example.echobox.ui.auth
 
 import android.content.Intent
 import android.os.Bundle
@@ -13,6 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.echobox.data.local.MessagesDatabase
+import com.example.echobox.data.local.SessionManager
+import com.example.echobox.data.local.UserDao
+import com.example.echobox.data.local.UserEntity
+import com.example.echobox.ui.main.MainActivity
 import com.example.echobox.ui.theme.EchoBoxTheme
 import kotlinx.coroutines.launch
 

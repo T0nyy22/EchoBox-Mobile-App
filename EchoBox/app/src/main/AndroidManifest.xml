@@ -14,10 +14,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.EchoBox">
         <receiver
-            android:name=".CapsuleAlarmReceiver"
+            android:name=".notifications.CapsuleAlarmReceiver"
             android:exported="false" />
         <activity
-            android:name=".AuthActivity"
+            android:name=".ui.auth.AuthActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.EchoBox"
@@ -29,17 +29,17 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".MainActivity"
+            android:name=".ui.main.MainActivity"
             android:exported="false"
             android:label="@string/app_name"
             android:theme="@style/Theme.EchoBox"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".MessageDetailsActivity"
+            android:name=".ui.capsules.MessageDetailsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".CapsuleListActivity"
+            android:name=".ui.capsules.CapsuleListActivity"
             android:exported="false" />
     </application>
 

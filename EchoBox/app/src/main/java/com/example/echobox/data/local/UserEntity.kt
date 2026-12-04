@@ -1,4 +1,4 @@
-package com.example.echobox
+package com.example.echobox.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
