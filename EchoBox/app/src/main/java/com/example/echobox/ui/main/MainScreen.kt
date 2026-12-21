@@ -1,12 +1,17 @@
 package com.example.echobox.ui.main
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.*
@@ -27,13 +32,46 @@ import com.example.echobox.ui.main.components.MessageCard
 import kotlinx.coroutines.delay
 import com.example.echobox.util.GiftLink
 
+/** Deep link that opens the EchoGift Flutter app on its Gift Store screen. */
+const val GIFT_STORE_URI = "echogift://browse"
+
+/**
+ * Opens EchoGift's Gift Store. Returns false and notifies the user when EchoGift
+ * is not installed or cannot be opened, so the caller never crashes.
+ */
+fun openGiftStore(context: Context): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GIFT_STORE_URI)).apply {
+        // Launch the external EchoGift app in its own task (also required when
+        // callers hand us a non-Activity context).
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(
+            context,
+            "EchoGift is not installed on this device",
+            Toast.LENGTH_LONG
+        ).show()
+        false
+    } catch (e: SecurityException) {
+        Toast.makeText(context, "Unable to open EchoGift", Toast.LENGTH_LONG).show()
+        false
+    } catch (e: Exception) {
+        Toast.makeText(context, "Unable to open EchoGift", Toast.LENGTH_LONG).show()
+        false
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     viewModel: MainViewModel,
     sessionManager: SessionManager,
     currentUsername: String,
-    incomingGift: GiftLink? = null
+    incomingGift: GiftLink? = null,
+    onGiftConsumed: () -> Unit = {}
 ) {
     val messages by viewModel.messages.collectAsState()
     var pendingGift by remember { mutableStateOf(incomingGift) }
@@ -42,6 +80,17 @@ fun MainScreen(
     var selectedFilterCategory by remember { mutableStateOf(MessageCategory.ALL) }
     var filterExpanded by remember { mutableStateOf(false) }
     var showAgentDialog by remember { mutableStateOf(false) }
+
+    // Reacts to gift deep links that arrive while EchoBox is already running.
+    LaunchedEffect(incomingGift) {
+        val gift = incomingGift
+        if (gift != null) {
+            pendingGift = gift
+            messageToEdit = null
+            showAddDialog = true
+            onGiftConsumed()
+        }
+    }
 
     var currentTime by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -200,6 +249,17 @@ fun MainScreen(
                 ) {
                     Text("AI Agent")
                 }
+            }
+
+            OutlinedButton(
+                onClick = { openGiftStore(context) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Icon(imageVector = Icons.Default.CardGiftcard, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Browse Gift Store")
             }
 
             Box(

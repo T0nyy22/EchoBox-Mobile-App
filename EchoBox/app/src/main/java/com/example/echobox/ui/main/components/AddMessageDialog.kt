@@ -37,8 +37,9 @@ fun AddMessageDialog(
     giftName: String? = null
 
 ) {
-    var title by remember(messageToEdit) {
-        mutableStateOf(messageToEdit?.title ?: giftName?.let { "Gift: $it" } ?: "")
+    var title by remember(messageToEdit, giftName) {
+        // Use a neutral title so the locked capsule card never reveals the gift name.
+        mutableStateOf(messageToEdit?.title ?: if (giftName != null) "Gift Capsule" else "")
     }
 
     var content by remember(messageToEdit) {
@@ -56,7 +57,7 @@ fun AddMessageDialog(
         mutableStateOf<Uri?>(null)
     }
 
-    var selectedCategory by remember(messageToEdit) {
+    var selectedCategory by remember(messageToEdit, giftName) {
         mutableStateOf(
             messageToEdit?.category
                 ?: if (giftName != null) MessageCategory.GIFTS else MessageCategory.PERSONAL

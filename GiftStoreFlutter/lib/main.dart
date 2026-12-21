@@ -1,6 +1,61 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+const MethodChannel _deepLinkChannel = MethodChannel(
+  'echobox/gift_store_deep_links',
+);
+
+const String giftStoreScheme = 'echogift';
+const String giftStoreHost = 'browse';
+const String echoBoxScheme = 'echobox';
+const String echoBoxGiftHost = 'gift';
+
+/// Deep link that opens EchoGift on its Gift Store screen.
+Uri buildGiftStoreUri() => Uri(scheme: giftStoreScheme, host: giftStoreHost);
+
+/// Deep link that hands the selected gift over to EchoBox.
+/// The gift name and code are always taken from the current selection/code.
+Uri buildEchoBoxGiftUri({required String giftName, required String giftCode}) {
+  return Uri(
+    scheme: echoBoxScheme,
+    host: echoBoxGiftHost,
+    queryParameters: <String, String>{'name': giftName, 'code': giftCode},
+  );
+}
+
+/// Returns true when [uri] targets the Gift Store screen.
+/// Flutter's Navigator 1.0 can hand us either the full `echogift://browse`
+/// URI or only its `/browse` path, so both forms are accepted.
+bool isGiftStoreDeepLink(Uri uri) {
+  if (uri.scheme.toLowerCase() == giftStoreScheme &&
+      uri.host.toLowerCase() == giftStoreHost) {
+    return true;
+  }
+  final path = uri.path.toLowerCase();
+  return (uri.scheme.isEmpty || uri.scheme.toLowerCase() == 'flutter') &&
+      (path == '/browse' || path == 'browse');
+}
+
+bool _isGiftStoreRouteName(String? routeName) {
+  if (routeName == null) return false;
+  final trimmed = routeName.trim();
+  if (trimmed.isEmpty) return false;
+  final uri = Uri.tryParse(trimmed);
+  return uri != null && isGiftStoreDeepLink(uri);
+}
+
+/// Launches EchoBox through url_launcher. Returns false when EchoBox is not
+/// installed or cannot be opened instead of throwing.
+Future<bool> launchEchoBoxGift(Uri uri) async {
+  try {
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
+}
 
 void main() {
   runApp(const GiftStoreApp());
@@ -28,52 +83,137 @@ const sampleGifts = <Gift>[
     price: 250,
     icon: '🎂',
     description: 'A sweet surprise for a special day.',
-    details: 'Celebrate a special memory with a delicious virtual birthday cake. A thoughtful gift for birthdays and happy milestones.',
+    details:
+        'Celebrate a special memory with a delicious virtual birthday cake. A thoughtful gift for birthdays and happy milestones.',
   ),
   Gift(
     name: 'Rose Bouquet',
     price: 180,
     icon: '💐',
     description: 'Send love with a beautiful bouquet.',
-    details: 'A classic bouquet of roses to express love, appreciation, and gratitude to someone important.',
+    details:
+        'A classic bouquet of roses to express love, appreciation, and gratitude to someone important.',
   ),
   Gift(
     name: 'Cute Teddy Bear',
     price: 320,
     icon: '🧸',
     description: 'A soft friend to make someone smile.',
-    details: 'A cute teddy bear that represents comfort, warmth, and a little reminder that someone cares.',
+    details:
+        'A cute teddy bear that represents comfort, warmth, and a little reminder that someone cares.',
   ),
   Gift(
     name: 'Gift Box',
     price: 200,
     icon: '🎁',
     description: 'A surprise wrapped with happiness.',
-    details: 'A beautifully wrapped mystery gift. Add a little excitement to a future memory with this surprise box.',
+    details:
+        'A beautifully wrapped mystery gift. Add a little excitement to a future memory with this surprise box.',
   ),
   Gift(
     name: 'Golden Star',
     price: 150,
     icon: '⭐',
     description: 'A little sparkle for a big achievement.',
-    details: 'Celebrate success, effort, and personal achievements with a shining golden star.',
+    details:
+        'Celebrate success, effort, and personal achievements with a shining golden star.',
   ),
   Gift(
     name: 'Chocolate Box',
     price: 220,
     icon: '🍫',
     description: 'A delicious way to say thank you.',
-    details: 'A box of sweet chocolates: a simple and cheerful way to brighten someone’s day.',
+    details:
+        'A box of sweet chocolates: a simple and cheerful way to brighten someone’s day.',
   ),
 ];
 
-class GiftStoreApp extends StatelessWidget {
+class GiftStoreApp extends StatefulWidget {
   const GiftStoreApp({super.key});
+
+  @override
+  State<GiftStoreApp> createState() => _GiftStoreAppState();
+}
+
+class _GiftStoreAppState extends State<GiftStoreApp>
+    with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _deepLinkChannel.setMethodCallHandler(_handleNativeDeepLink);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkInitialDeepLink();
+    });
+  }
+
+  @override
+  void dispose() {
+    _deepLinkChannel.setMethodCallHandler(null);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Called by the Android host activity when `echogift://browse` arrives
+  /// while EchoGift is already running.
+  Future<Object?> _handleNativeDeepLink(MethodCall call) async {
+    if (call.method == 'onDeepLink' && call.arguments is String) {
+      _handleIncomingLink(call.arguments as String);
+    }
+    return null;
+  }
+
+  /// Called once on startup to pick up a link that launched the app.
+  Future<void> _checkInitialDeepLink() async {
+    try {
+      final link = await _deepLinkChannel.invokeMethod<String>(
+        'getInitialLink',
+      );
+      _handleIncomingLink(link);
+    } catch (_) {
+      // No native host (e.g. widget tests or unsupported platforms).
+    }
+  }
+
+  void _handleIncomingLink(String? rawLink) {
+    if (rawLink == null || rawLink.isEmpty) return;
+    final uri = Uri.tryParse(rawLink);
+    if (uri == null || !isGiftStoreDeepLink(uri)) return;
+    _openGiftStore();
+  }
+
+  /// Handles `echogift://browse` while EchoGift is already running.
+  /// Returning true stops Flutter's default Navigator push so the existing
+  /// Gift Store screen is brought to the front instead of stacking duplicates.
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    if (isGiftStoreDeepLink(routeInformation.uri)) {
+      _openGiftStore();
+      return true;
+    }
+    return false;
+  }
+
+  void _openGiftStore() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator != null) {
+      navigator.popUntil((route) => route.isFirst);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     const plum = Color(0xFF7652A3);
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'EchoBox Gift Store',
       theme: ThemeData(
@@ -90,7 +230,24 @@ class GiftStoreApp extends StatelessWidget {
           centerTitle: false,
         ),
       ),
-      home: const GiftListScreen(),
+      // The Gift Store list is the root screen. Whatever route the app is
+      // launched with (including echogift://browse), start on it without
+      // stacking a duplicate instance.
+      onGenerateInitialRoutes: (String initialRoute) => <Route<dynamic>>[
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: Navigator.defaultRouteName),
+          builder: (_) => const GiftListScreen(),
+        ),
+      ],
+      onGenerateRoute: (RouteSettings settings) {
+        if (_isGiftStoreRouteName(settings.name)) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => const GiftListScreen(),
+          );
+        }
+        return null;
+      },
     );
   }
 }
@@ -238,8 +395,7 @@ class GiftCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded,
-                  color: Color(0xFF968AA3)),
+              const Icon(Icons.chevron_right_rounded, color: Color(0xFF968AA3)),
             ],
           ),
         ),
@@ -258,8 +414,23 @@ class GiftDetailsScreen extends StatelessWidget {
     return 'GIFT-$number';
   }
 
-  void attachGift(BuildContext context) {
+  Future<void> attachGift(BuildContext context) async {
     final giftCode = createGiftCode();
+    final uri = buildEchoBoxGiftUri(giftName: gift.name, giftCode: giftCode);
+
+    final launched = await launchEchoBoxGift(uri);
+    if (!context.mounted) return;
+
+    if (!launched) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open EchoBox. Please make sure EchoBox is installed.',
+          ),
+        ),
+      );
+      return;
+    }
 
     showDialog<void>(
       context: context,
@@ -371,8 +542,8 @@ class GiftDetailsScreen extends StatelessWidget {
                 minimumSize: const Size.fromHeight(56),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
-                textStyle: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.bold),
+                textStyle:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
             ),
             const SizedBox(height: 12),

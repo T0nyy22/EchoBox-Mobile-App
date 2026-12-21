@@ -26,17 +26,19 @@ import android.net.Uri
 
 class AuthActivity : ComponentActivity() {
 
+    // Gift deep link waiting for the user to finish logging in.
+    private var pendingGiftUri: Uri? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val sessionManager = SessionManager(this)
         if (sessionManager.isLoggedIn()) {
             launchMain(intent?.data)
-
             return
         }
 
-        val giftData = intent?.data
+        pendingGiftUri = intent?.data
         val database = MessagesDatabase.getInstance(applicationContext)
         val userDao = database.userDao()
 
@@ -49,8 +51,7 @@ class AuthActivity : ComponentActivity() {
                     AuthScreen(
                         onLoginSuccess = { username ->
                             sessionManager.saveLoggedInUser(username)
-                            launchMain(giftData)
-
+                            launchMain(pendingGiftUri)
                         },
                         userDao = userDao
                     )
@@ -58,9 +59,27 @@ class AuthActivity : ComponentActivity() {
             }
         }
     }
-    //pens MainActivity and forwards a gift deep link (if any) so it survives the login step
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (SessionManager(this).isLoggedIn()) {
+            launchMain(intent.data)
+            return
+        }
+        pendingGiftUri = intent.data
+    }
+
+    // Opens MainActivity and forwards a gift deep link (if any) so it survives the login step.
+    // CLEAR_TOP + SINGLE_TOP reuses an already-running MainActivity (delivering the link through
+    // onNewIntent) instead of stacking duplicate instances.
     private fun launchMain(giftData: Uri?) {
-        startActivity(Intent(this, MainActivity::class.java).apply { data = giftData })
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                data = giftData
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        )
         finish()
     }
 

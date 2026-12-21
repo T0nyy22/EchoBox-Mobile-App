@@ -110,4 +110,51 @@ class GiftLockPolicyTest {
 
         verifyNoInteractions(timeProvider)
     }
+
+    // ---------- visibleGift: both name and code are hidden until unlock ----------
+
+    @Test
+    fun visibleGift_isHidden_beforeUnlockDate() {
+        assertNull(policy.visibleGift(giftCapsule(), now = unlockDate - 1))
+        assertNull(policy.visibleGift(giftCapsule(), now = unlockDate - 86_400_000L))
+    }
+
+    @Test
+    fun visibleGift_returnsNameAndCode_exactlyAtUnlockDate() {
+        assertEquals(
+            GiftLink("Spotify", "GIFT-CODE-123"),
+            policy.visibleGift(giftCapsule(), now = unlockDate)
+        )
+    }
+
+    @Test
+    fun visibleGift_isHidden_whenNameOrCodeIsMissing() {
+        assertNull(policy.visibleGift(giftCapsule(giftCode = null), now = unlockDate + 1))
+        assertNull(policy.visibleGift(giftCapsule(giftCode = "   "), now = unlockDate + 1))
+        assertNull(policy.visibleGift(giftCapsule().copy(giftName = null), now = unlockDate + 1))
+        assertNull(policy.visibleGift(giftCapsule().copy(giftName = "  "), now = unlockDate + 1))
+    }
+
+    @Test
+    fun visibleGift_usesClockByDefault() {
+        whenever(timeProvider.now()).thenReturn(unlockDate)
+
+        assertEquals(GiftLink("Spotify", "GIFT-CODE-123"), policy.visibleGift(giftCapsule()))
+        verify(timeProvider).now()
+    }
+
+    @Test
+    fun visibleGift_becomesVisible_whenTimePasses() {
+        val capsule = giftCapsule()
+        assertNull(policy.visibleGift(capsule, now = unlockDate - 1))
+        assertEquals(GiftLink("Spotify", "GIFT-CODE-123"), policy.visibleGift(capsule, now = unlockDate))
+    }
+
+    @Test
+    fun hasGift_detectsGiftFields() {
+        assertTrue(policy.hasGift(giftCapsule()))
+        assertTrue(policy.hasGift(giftCapsule(giftCode = null)))
+        assertTrue(policy.hasGift(giftCapsule().copy(giftName = null)))
+        assertFalse(policy.hasGift(giftCapsule().copy(giftName = null, giftCode = null)))
+    }
 }

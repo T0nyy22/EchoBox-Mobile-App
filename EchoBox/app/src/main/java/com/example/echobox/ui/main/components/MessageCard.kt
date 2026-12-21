@@ -28,6 +28,7 @@ fun MessageCard(
     val isTimeReached = message.targetedDate <= currentTime
     val dateFormat = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale.getDefault())
     val targetDateStr = dateFormat.format(Date(message.targetedDate))
+    val giftPolicy = GiftLockPolicy()
 
     Card(
         modifier = Modifier
@@ -41,7 +42,10 @@ fun MessageCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = message.title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = giftPolicy.displayTitle(message, currentTime),
+                    style = MaterialTheme.typography.titleMedium
+                )
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
@@ -67,17 +71,23 @@ fun MessageCard(
                 )
             }
 
-            if (message.giftName != null) {
+            if (giftPolicy.hasGift(message)) {
                 Spacer(modifier = Modifier.height(4.dp))
-                val visibleCode = GiftLockPolicy().visibleGiftCode(message, currentTime)
+                // Driven by the existing once-per-second ticker (currentTime): both the
+                // gift name and code are hidden until the capsule unlocks.
+                val visibleGift = giftPolicy.visibleGift(message, currentTime)
                 Text(
-                    text = if (visibleCode != null) {
-                        "${message.giftName} — code: $visibleCode"
+                    text = if (visibleGift != null) {
+                        "🎁 ${visibleGift.giftName} — code: ${visibleGift.giftCode}"
                     } else {
-                        "${message.giftName} — code hidden until unlock date"
+                        "🎁 Gift hidden until the capsule unlocks"
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary
+                    color = if (visibleGift != null) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    }
                 )
             }
 

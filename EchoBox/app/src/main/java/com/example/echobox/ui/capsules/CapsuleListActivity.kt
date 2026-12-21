@@ -27,6 +27,7 @@ import com.example.echobox.data.local.MessagesDatabase
 import com.example.echobox.data.local.MessagesEntity
 import com.example.echobox.data.local.SessionManager
 import com.example.echobox.ui.auth.AuthActivity
+import com.example.echobox.util.GiftLockPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -241,7 +242,10 @@ fun LockedCapsuleCard(message: MessagesEntity) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(text = message.title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = GiftLockPolicy().displayTitle(message),
+                    style = MaterialTheme.typography.titleMedium
+                )
                 if (message.senderUsername.isNotEmpty() || message.recipientUsername.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -296,6 +300,16 @@ fun UnlockedCapsuleCard(message: MessagesEntity, onClick: () -> Unit) {
                     text = "From: ${message.senderUsername.ifEmpty { "Self" }} → To: ${message.recipientUsername.ifEmpty { "Self" }}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
+                )
+            }
+
+            val visibleGift = if (message.isUnlocked) GiftLockPolicy().visibleGift(message) else null
+            if (visibleGift != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "🎁 ${visibleGift.giftName} — code: ${visibleGift.giftCode}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary
                 )
             }
 

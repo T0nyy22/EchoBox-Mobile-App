@@ -71,10 +71,14 @@ class MessageDetailsActivity : ComponentActivity() {
                 }
 
             val tvGift = findViewById<TextView>(R.id.tvGift)
-            if (message.giftName != null) {
-                val code = if (message.isUnlocked) GiftLockPolicy().visibleGiftCode(message) else null
+            val giftPolicy = GiftLockPolicy()
+            val visibleGift = if (message.isUnlocked) giftPolicy.visibleGift(message) else null
+            if (visibleGift != null) {
                 tvGift.visibility = View.VISIBLE
-                tvGift.text = "🎁 ${message.giftName}\nCode: ${code ?: "Hidden until the unlock date"}"
+                tvGift.text = "🎁 ${visibleGift.giftName}\nCode: ${visibleGift.giftCode}"
+            } else if (giftPolicy.hasGift(message)) {
+                tvGift.visibility = View.VISIBLE
+                tvGift.text = "🎁 Gift details are hidden until this capsule unlocks."
             } else {
                 tvGift.visibility = View.GONE
             }
