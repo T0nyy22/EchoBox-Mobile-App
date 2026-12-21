@@ -16,6 +16,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.echobox.util.GiftLockPolicy
 
 class MessageDetailsActivity : ComponentActivity() {
 
@@ -68,6 +69,15 @@ class MessageDetailsActivity : ComponentActivity() {
                 } else {
                     "This message is locked until its target date."
                 }
+
+            val tvGift = findViewById<TextView>(R.id.tvGift)
+            if (message.giftName != null) {
+                val code = if (message.isUnlocked) GiftLockPolicy().visibleGiftCode(message) else null
+                tvGift.visibility = View.VISIBLE
+                tvGift.text = "🎁 ${message.giftName}\nCode: ${code ?: "Hidden until the unlock date"}"
+            } else {
+                tvGift.visibility = View.GONE
+            }
 
             val imageView = findViewById<ImageView>(R.id.ivCapsuleImage)
 

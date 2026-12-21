@@ -18,6 +18,8 @@ import com.example.echobox.data.local.MessagesDatabase
 import com.example.echobox.data.local.SessionManager
 import com.example.echobox.ui.auth.AuthActivity
 import com.example.echobox.ui.theme.EchoBoxTheme
+import android.widget.Toast
+import com.example.echobox.util.GiftLinkParser
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +43,11 @@ class MainActivity : ComponentActivity() {
                     1001
                 )
             }
+        }
+        val linkData = if (savedInstanceState == null) intent?.dataString else null
+        val incomingGift = GiftLinkParser.parse(linkData)
+        if (linkData != null && incomingGift == null) {
+            Toast.makeText(this, "Invalid gift link", Toast.LENGTH_LONG).show()
         }
         val database = MessagesDatabase.getInstance(applicationContext)
         val dao = database.messagesDao()
@@ -69,7 +76,8 @@ class MainActivity : ComponentActivity() {
                     MainScreen(
                         viewModel = viewModel,
                         sessionManager = sessionManager,
-                        currentUsername = currentUsername
+                        currentUsername = currentUsername,
+                        incomingGift = incomingGift
                     )
                 }
             }

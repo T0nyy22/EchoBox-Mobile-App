@@ -33,10 +33,12 @@ fun AddMessageDialog(
     userDao: UserDao?,
     currentUsername: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Long, String?, String) -> Unit
+    onSave: (String, String, String, Long, String?, String) -> Unit,
+    giftName: String? = null
+
 ) {
     var title by remember(messageToEdit) {
-        mutableStateOf(messageToEdit?.title ?: "")
+        mutableStateOf(messageToEdit?.title ?: giftName?.let { "Gift: $it" } ?: "")
     }
 
     var content by remember(messageToEdit) {
@@ -55,7 +57,10 @@ fun AddMessageDialog(
     }
 
     var selectedCategory by remember(messageToEdit) {
-        mutableStateOf(messageToEdit?.category ?: MessageCategory.PERSONAL)
+        mutableStateOf(
+            messageToEdit?.category
+                ?: if (giftName != null) MessageCategory.GIFTS else MessageCategory.PERSONAL
+        )
     }
     var expanded by remember {
         mutableStateOf(false)
@@ -95,6 +100,13 @@ fun AddMessageDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (giftName != null && messageToEdit == null) {
+                    Text(
+                        text = "Gift attached: $giftName (code stays hidden until the unlock date)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },

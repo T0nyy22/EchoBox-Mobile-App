@@ -14,6 +14,7 @@ import com.example.echobox.data.local.MessagesEntity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.echobox.util.GiftLockPolicy
 
 @Composable
 fun MessageCard(
@@ -65,6 +66,21 @@ fun MessageCard(
                     color = MaterialTheme.colorScheme.secondary
                 )
             }
+
+            if (message.giftName != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                val visibleCode = GiftLockPolicy().visibleGiftCode(message, currentTime)
+                Text(
+                    text = if (visibleCode != null) {
+                        "${message.giftName} — code: $visibleCode"
+                    } else {
+                        "${message.giftName} — code hidden until unlock date"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
 
             if (!message.isUnlocked) {
