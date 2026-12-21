@@ -25,16 +25,19 @@ import com.example.echobox.ui.main.components.AddMessageDialog
 import com.example.echobox.ui.main.components.AgentAssistantDialog
 import com.example.echobox.ui.main.components.MessageCard
 import kotlinx.coroutines.delay
+import com.example.echobox.util.GiftLink
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     viewModel: MainViewModel,
     sessionManager: SessionManager,
-    currentUsername: String
+    currentUsername: String,
+    incomingGift: GiftLink? = null
 ) {
     val messages by viewModel.messages.collectAsState()
-    var showAddDialog by remember { mutableStateOf(false) }
+    var pendingGift by remember { mutableStateOf(incomingGift) }
+    var showAddDialog by remember { mutableStateOf(incomingGift != null) }
     var messageToEdit by remember { mutableStateOf<MessagesEntity?>(null) }
     var selectedFilterCategory by remember { mutableStateOf(MessageCategory.ALL) }
     var filterExpanded by remember { mutableStateOf(false) }
@@ -251,9 +254,11 @@ fun MainScreen(
                 messageToEdit = messageToEdit,
                 userDao = viewModel.userDao,
                 currentUsername = currentUsername,
+                giftName = if (messageToEdit == null) pendingGift?.giftName else null,
                 onDismiss = {
                     showAddDialog = false
                     messageToEdit = null
+                    pendingGift = null
                 },
                 onSave = { title, content, category, targetDate, imageUri, recipientUsername ->
                     if (messageToEdit != null) {
@@ -273,8 +278,11 @@ fun MainScreen(
                             category,
                             targetDate,
                             imageUri,
-                            recipientUsername
+                            recipientUsername,
+                            giftName = pendingGift?.giftName,
+                            giftCode = pendingGift?.giftCode
                         )
+                        pendingGift = null
                     }
 
                     showAddDialog = false

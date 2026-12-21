@@ -27,6 +27,16 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="gift"
+                    android:scheme="echobox" />
+            </intent-filter>
         </activity>
         <activity
             android:name=".ui.main.MainActivity"
@@ -37,7 +47,8 @@
         <activity
             android:name=".ui.capsules.MessageDetailsActivity"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity
             android:name=".ui.capsules.CapsuleListActivity"
             android:exported="false" />

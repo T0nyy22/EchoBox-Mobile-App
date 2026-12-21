@@ -82,7 +82,9 @@ class MainViewModel(
         category: String,
         targetedDate: Long,
         imageUri: String?,
-        recipientUsername: String = currentUsername
+        recipientUsername: String = currentUsername,
+        giftName: String? = null,
+        giftCode: String? = null
     ) {
         viewModelScope.launch {
 
@@ -100,7 +102,9 @@ class MainViewModel(
                 image = permanentImagePath,
                 isUnlocked = targetedDate <= System.currentTimeMillis(),
                 senderUsername = currentUsername,
-                recipientUsername = recipientUsername
+                recipientUsername = recipientUsername,
+                giftName = giftName,
+                giftCode = giftCode
             )
 
             val insertedId = dao.insertMessage(newMessage)

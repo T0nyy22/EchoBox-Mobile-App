@@ -20,6 +20,9 @@ import com.example.echobox.data.local.UserEntity
 import com.example.echobox.ui.main.MainActivity
 import com.example.echobox.ui.theme.EchoBoxTheme
 import kotlinx.coroutines.launch
+import com.example.echobox.data.repository.AuthRepository
+import com.example.echobox.data.repository.AuthResult
+import android.net.Uri
 
 class AuthActivity : ComponentActivity() {
 
@@ -28,11 +31,12 @@ class AuthActivity : ComponentActivity() {
 
         val sessionManager = SessionManager(this)
         if (sessionManager.isLoggedIn()) {
-            startActivity(Intent(this, MainActivity::class.java))
-            finish()
+            launchMain(intent?.data)
+
             return
         }
 
+        val giftData = intent?.data
         val database = MessagesDatabase.getInstance(applicationContext)
         val userDao = database.userDao()
 
@@ -45,8 +49,8 @@ class AuthActivity : ComponentActivity() {
                     AuthScreen(
                         onLoginSuccess = { username ->
                             sessionManager.saveLoggedInUser(username)
-                            startActivity(Intent(this@AuthActivity, MainActivity::class.java))
-                            finish()
+                            launchMain(giftData)
+
                         },
                         userDao = userDao
                     )
@@ -54,6 +58,12 @@ class AuthActivity : ComponentActivity() {
             }
         }
     }
+    //pens MainActivity and forwards a gift deep link (if any) so it survives the login step
+    private fun launchMain(giftData: Uri?) {
+        startActivity(Intent(this, MainActivity::class.java).apply { data = giftData })
+        finish()
+    }
+
 }
 
 @Composable
@@ -69,6 +79,7 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
+    val authRepository = remember(userDao) { AuthRepository(userDao) }
 
     Column(
         modifier = Modifier
@@ -136,50 +147,19 @@ fun AuthScreen(
 
         Button(
             onClick = {
-                val trimmedUsername = username.trim()
-                val trimmedPassword = password
-                val trimmedDisplayName = displayName.trim()
-
-                if (isRegisterMode) {
-                    if (trimmedDisplayName.isEmpty() || trimmedUsername.isEmpty() || trimmedPassword.isEmpty()) {
-                        errorMessage = "Please fill in all fields"
-                        return@Button
-                    }
-                } else {
-                    if (trimmedUsername.isEmpty() || trimmedPassword.isEmpty()) {
-                        errorMessage = "Please fill in all fields"
-                        return@Button
-                    }
-                }
-
                 isLoading = true
                 errorMessage = ""
 
                 coroutineScope.launch {
-                    if (isRegisterMode) {
-                        val existingUser = userDao.getUserByUsername(trimmedUsername)
-                        if (existingUser != null) {
-                            errorMessage = "Username is already taken"
-                            isLoading = false
-                        } else {
-                            val newUser = UserEntity(
-                                username = trimmedUsername,
-                                password = trimmedPassword,
-                                displayName = trimmedDisplayName
-                            )
-                            userDao.insertUser(newUser)
-                            isLoading = false
-                            onLoginSuccess(trimmedUsername)
-                        }
+                    val result = if (isRegisterMode) {
+                        authRepository.register(displayName, username, password)
                     } else {
-                        val user = userDao.login(trimmedUsername, trimmedPassword)
-                        if (user != null) {
-                            isLoading = false
-                            onLoginSuccess(user.username)
-                        } else {
-                            errorMessage = "Invalid username or password"
-                            isLoading = false
-                        }
+                        authRepository.login(username, password)
+                    }
+                    isLoading = false
+                    when (result) {
+                        is AuthResult.Success -> onLoginSuccess(result.username)
+                        is AuthResult.Failure -> errorMessage = result.message
                     }
                 }
             },
