@@ -145,6 +145,7 @@ class GiftCapsuleAndFilterTest {
         whenever(dao.getSentMessages("userA")).thenReturn(sentByA)
 
         val viewModel = viewModelFor("userA")
+        advanceUntilIdle()
         viewModel.loadMessages(isSent = true)
         advanceUntilIdle()
 
